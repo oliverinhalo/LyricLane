@@ -33,6 +33,11 @@ class SettingsStore @Inject constructor(@ApplicationContext context: Context) {
         /** How much text goes on one car line before it is split. */
         val carLineLength: CarLineLength = CarLineLength.DEFAULT,
         /**
+         * Shows a measuring bar on the car screen instead of lyrics, so the
+         * line length can be set by looking at a real dashboard.
+         */
+        val calibrating: Boolean = false,
+        /**
          * Credentials for the song-recognition service, supplied by the user.
          * There is no free unmetered recognition service, so there is no key to
          * ship — and shipping one in a sideloaded app would not survive anyway.
@@ -60,6 +65,13 @@ class SettingsStore @Inject constructor(@ApplicationContext context: Context) {
     fun setLyricInTitle(enabled: Boolean) = edit { putBoolean(KEY_LYRIC_IN_TITLE, enabled) }
 
     fun setCarLineLength(length: CarLineLength) = edit { putString(KEY_LINE_LENGTH, length.name) }
+
+    fun setCalibrating(calibrating: Boolean) {
+        calibratingNow = calibrating
+        _settings.value = read()
+    }
+
+    private var calibratingNow = false
 
     fun setRecognition(config: AcrCloudConfig) = edit {
         putString(KEY_ACR_HOST, config.host.trim())
@@ -102,6 +114,9 @@ class SettingsStore @Inject constructor(@ApplicationContext context: Context) {
             accessKey = prefs.getString(KEY_ACR_KEY, "").orEmpty(),
             accessSecret = prefs.getString(KEY_ACR_SECRET, "").orEmpty(),
         ),
+        // Deliberately not persisted across launches: it is a measuring mode,
+        // not a preference, and leaving it on by accident hides the lyrics.
+        calibrating = calibratingNow,
         carLineLength = runCatching {
             CarLineLength.valueOf(prefs.getString(KEY_LINE_LENGTH, CarLineLength.DEFAULT.name)!!)
         }.getOrDefault(CarLineLength.DEFAULT),
@@ -129,6 +144,7 @@ class SettingsStore @Inject constructor(@ApplicationContext context: Context) {
         private const val KEY_SHOW_ARTWORK = "show_artwork"
         private const val KEY_LYRIC_IN_TITLE = "lyric_in_title"
         private const val KEY_LINE_LENGTH = "car_line_length"
+
         private const val KEY_ACR_HOST = "acr_host"
         private const val KEY_ACR_KEY = "acr_access_key"
         private const val KEY_ACR_SECRET = "acr_access_secret"

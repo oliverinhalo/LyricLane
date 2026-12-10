@@ -70,8 +70,11 @@ fun SettingsScreen(viewModel: NowPlayingViewModel) {
             "The dashboard card is a third of the screen wide, so a line that " +
                 "fits the full now-playing screen wraps there \u2014 and a wrapped " +
                 "line is usually clipped. Shorter lengths split long lines into " +
-                "timed pieces instead of losing the ends. " +
-                "Now: ${settings.carLineLength.maxChars} characters.",
+                "timed pieces instead of losing the ends.\n\nThe limit is a width, " +
+                "not a character count: \"iiii\" and \"WWWW\" are both four " +
+                "characters and nowhere near the same size on screen. " +
+                "Now: about ${settings.carLineLength.approximateCharacters} " +
+                "characters of ordinary text.",
             style = MaterialTheme.typography.bodySmall,
         )
         Spacer(Modifier.height(8.dp))
@@ -83,6 +86,24 @@ fun SettingsScreen(viewModel: NowPlayingViewModel) {
                     label = { Text(length.label) },
                 )
             }
+        }
+
+        Spacer(Modifier.height(16.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Calibration mode", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Puts a bar the width of the limit on the car screen instead " +
+                        "of lyrics. If it wraps onto two lines, pick a shorter " +
+                        "length; the widest one that stays on a single line is the " +
+                        "right one. Turns itself off when the app restarts.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            Switch(
+                checked = settings.calibrating,
+                onCheckedChange = viewModel::setCalibrating,
+            )
         }
 
         Spacer(Modifier.height(24.dp))

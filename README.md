@@ -184,7 +184,8 @@ before a new one loads.
 | Setting | What it does |
 |---|---|
 | **Lyric size** | Phone screen only. Starts at 1.45×. |
-| **Line length in the car** | Short 26 / Medium 36 / Long 46 / Full 56 characters. The dashboard card is a third of the screen wide, so a line sized for the full now-playing screen wraps there — and a wrapped line is usually clipped. Shorter lengths split long lines into timed pieces instead of losing their ends. Default Medium. |
+| **Line length in the car** | Tight / Short / Medium / Long / Full, measured as a width rather than a character count. The dashboard card is a third of the screen wide, so a line sized for the now-playing screen wraps there — and a wrapped line is usually clipped, costing you both halves. Shorter limits split long lines into timed pieces instead of losing their ends. Default Medium. |
+| **Calibration mode** | Puts a bar the width of the limit on the car screen instead of lyrics, so the limit can be set by looking at a real dashboard. |
 | **Which line the car shows large** | Android Auto draws the *subtitle* large and the title small above it — the opposite of what the names suggest. Switch this if your head unit does it the other way. |
 | **Lyric in the title too** | Instrument clusters and head-up displays read the title. This puts the lyric in both slots so the HUD gets it without the card losing it. |
 | **Smaller line in the car** | Next line, previous line, or song and artist. Previous line helps when timing drifts. |
@@ -268,9 +269,30 @@ metadata, not a layout.
 | Album art size | the head unit's choice |
 | Number of text lines | two |
 
-**Ours to choose:** which of the two fields each line goes in, how long a line
+**Ours to choose:** which of the two fields each line goes in, how wide a line
 may be before it is split, what the second line carries, whether artwork is
 sent at all, and how often metadata is pushed.
+
+### Setting the line width
+
+The limit is a **width, not a character count**. "iiii" and "WWWW" are both
+four characters and nowhere near the same size on screen, so a character limit
+has to be set either for the worst case — wasting most of the line on ordinary
+text — or for the average, which lets wide lines wrap anyway. Widths are in ems,
+using approximate Roboto-like glyph metrics, so a limit set once against a real
+dashboard keeps holding for other lyrics.
+
+There is no way to ask a head unit how wide its text area is, so the limit is
+found by looking:
+
+1. Turn on **Calibration** — car browse list → Settings, or the phone.
+2. The car shows a bar exactly as wide as the current limit, instead of lyrics.
+3. If it wraps onto two lines, choose a shorter **Line length** and look again.
+4. The widest one that stays on a single line is the right one. Turn
+   calibration off.
+
+Calibration works with nothing playing, and turns itself off when the app
+restarts so it cannot be left on by accident.
 
 Note that both screens get the *same* metadata. The dashboard card is much
 narrower than the now-playing screen, so line length is set for the narrower of
@@ -319,6 +341,9 @@ Covering the places where a bug is invisible until you are driving:
   scales with playback speed, does not spin on lines sharing a timestamp.
 - **Car display** — every state produces two sensible lines; the lyric always
   lands in the slot the head unit draws large.
+- **Text width** — that sixteen narrow characters measure under half of sixteen
+  wide ones, that truncation and splitting respect the width rather than the
+  count, and that the calibration bar really is as wide as the limit it shows.
 - **Recognition** — the request signature is pinned against an independent
   HMAC-SHA1 implementation, because a wrong one comes back as a bare
   authentication error with no clue which of the six signed fields is off. WAV
@@ -390,6 +415,7 @@ core/lyrics/                  words and time
   LyricsFileParser            LRCLIB's word-timed document
   LyricsMatcher               picks the right recording out of 20 candidates
   LyricTimeline               line splitting, current-line lookup
+  TextWidth                   proportional glyph widths, truncation, the ruler
   LyricSyncEngine             wakes at the next line; no polling
   LyricsRepository            cache first, network second, offline-safe
 core/recognize/               identifying a song by ear

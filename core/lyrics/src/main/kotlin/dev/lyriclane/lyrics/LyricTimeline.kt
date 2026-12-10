@@ -17,7 +17,7 @@ object LyricTimeline {
 
     fun prepare(
         lines: List<LyricLine>,
-        maxChars: Int,
+        maxWidth: Double,
         trackDurationMs: Long,
     ): List<LyricLine> {
         if (lines.isEmpty()) return lines
@@ -29,7 +29,7 @@ object LyricTimeline {
                 ?: maxOf(trackDurationMs, line.timeMs + MIN_CHUNK_MS)
             val window = (endMs - line.timeMs).coerceAtLeast(0L)
 
-            if (line.isGap || line.text.length <= maxChars) {
+            if (line.isGap || TextWidth.fits(line.text, maxWidth)) {
                 out += line
                 continue
             }
@@ -37,13 +37,13 @@ object LyricTimeline {
             // Where the source timed each word, split on the real moment the
             // singer reaches the next piece rather than guessing at an even
             // share of the window.
-            val timed = splitOnWordTimes(line, maxChars)
+            val timed = splitOnWordTimes(line, maxWidth)
             if (timed != null) {
                 out += timed
                 continue
             }
 
-            val chunks = splitAtWords(line.text, maxChars)
+            val chunks = splitAtWords(line.text, maxWidth)
             // Only split when every chunk gets a readable slot.
             if (chunks.size < 2 || window < chunks.size * MIN_CHUNK_MS) {
                 out += line
@@ -69,12 +69,12 @@ object LyricTimeline {
     }
 
     /**
-     * Splits a long line using its own per-word timings, so each piece appears
+     * Splits a wide line using its own per-word timings, so each piece appears
      * exactly when its first word is sung. Null when the line carries no word
      * timings, or they do not cover its text, in which case the caller falls
      * back to dividing the window evenly.
      */
-    fun splitOnWordTimes(line: LyricLine, maxChars: Int): List<LyricLine>? {
+    fun splitOnWordTimes(line: LyricLine, maxWidth: Double): List<LyricLine>? {
         val words = line.words.filter { it.text.isNotBlank() }
         if (words.size < 2) return null
 
@@ -90,7 +90,7 @@ object LyricTimeline {
                     pieceStartMs = word.timeMs
                 }
 
-                current.length + 1 + token.length <= maxChars ->
+                TextWidth.measure("$current $token") <= maxWidth ->
                     current.append(' ').append(token)
 
                 else -> {
@@ -119,11 +119,12 @@ object LyricTimeline {
     }
 
     /**
-     * Greedy wrap at word boundaries. A single word longer than [maxChars] is
-     * emitted whole rather than cut mid-word; the renderer truncates it.
+     * Greedy wrap at word boundaries, measured by width rather than by
+     * character count. A single word wider than [maxWidth] is emitted whole
+     * rather than cut mid-word; the renderer truncates it.
      */
-    fun splitAtWords(text: String, maxChars: Int): List<String> {
-        if (text.length <= maxChars) return listOf(text)
+    fun splitAtWords(text: String, maxWidth: Double): List<String> {
+        if (TextWidth.fits(text, maxWidth)) return listOf(text)
         val words = text.split(' ').filter { it.isNotEmpty() }
         if (words.isEmpty()) return listOf(text)
 
@@ -132,7 +133,7 @@ object LyricTimeline {
         for (word in words) {
             when {
                 current.isEmpty() -> current.append(word)
-                current.length + 1 + word.length <= maxChars -> current.append(' ').append(word)
+                TextWidth.measure("$current $word") <= maxWidth -> current.append(' ').append(word)
                 else -> {
                     chunks += current.toString()
                     current.setLength(0)

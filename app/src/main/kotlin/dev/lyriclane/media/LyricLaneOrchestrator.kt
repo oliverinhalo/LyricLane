@@ -113,7 +113,8 @@ class LyricLaneOrchestrator @Inject constructor(
                 secondaryLine = config.secondaryLine,
                 lyricsEnabled = config.lyricsEnabled,
                 packTwoLines = config.packTwoLines,
-                maxChars = config.carLineLength.maxChars,
+                maxWidth = config.carLineLength.maxWidth,
+                calibrating = config.calibrating,
             )
         }.distinctUntilChanged()
 
@@ -398,7 +399,7 @@ class LyricLaneOrchestrator @Inject constructor(
         val prepared = if (result is LyricsResult.Synced) {
             LyricTimeline.prepare(
                 lines = result.lines,
-                maxChars = settingsStore.current.carLineLength.maxChars,
+                maxWidth = settingsStore.current.carLineLength.maxWidth,
                 trackDurationMs = durationMs,
             )
         } else {

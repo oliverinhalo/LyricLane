@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import dev.lyriclane.lyrics.LyricLine
 import dev.lyriclane.lyrics.LyricSyncEngine
 import dev.lyriclane.lyrics.LyricTimeline
+import dev.lyriclane.lyrics.TextWidth
 import dev.lyriclane.lyrics.LyricsResult
 import dev.lyriclane.spotify.SpotifyPlayback
 import dev.lyriclane.spotify.SpotifyState
@@ -38,10 +39,10 @@ class CarLineLengthTest {
 
     @Test
     fun `lengths are ordered and the default fits a dashboard card`() {
-        assertThat(CarLineLength.entries.map { it.maxChars }).isInOrder()
+        assertThat(CarLineLength.entries.map { it.maxWidth }).isInOrder()
         // Wide enough to be readable, narrow enough not to wrap on the 1/3 card.
-        assertThat(CarLineLength.DEFAULT.maxChars).isAtMost(40)
-        assertThat(CarLineLength.DEFAULT.maxChars).isAtLeast(30)
+        assertThat(CarLineLength.DEFAULT.approximateCharacters).isAtMost(40)
+        assertThat(CarLineLength.DEFAULT.approximateCharacters).isAtLeast(28)
     }
 
     @Test
@@ -56,8 +57,8 @@ class CarLineLengthTest {
     fun `a shorter length splits a line into more pieces`() {
         val lines = listOf(LyricLine(0, longLine), LyricLine(30_000, "next"))
 
-        val short = LyricTimeline.prepare(lines, CarLineLength.SHORT.maxChars, 60_000)
-        val full = LyricTimeline.prepare(lines, CarLineLength.FULL.maxChars, 60_000)
+        val short = LyricTimeline.prepare(lines, CarLineLength.SHORT.maxWidth, 60_000)
+        val full = LyricTimeline.prepare(lines, CarLineLength.FULL.maxWidth, 60_000)
 
         assertThat(short.size).isGreaterThan(full.size)
         // Splitting loses nothing: the pieces reassemble into the line.
@@ -70,12 +71,12 @@ class CarLineLengthTest {
         CarLineLength.entries.forEach { length ->
             val prepared = LyricTimeline.prepare(
                 lines = listOf(LyricLine(0, longLine), LyricLine(60_000, "next")),
-                maxChars = length.maxChars,
+                maxWidth = length.maxWidth,
                 trackDurationMs = 120_000,
             )
 
             prepared.forEach { line ->
-                assertThat(line.text.length).isAtMost(length.maxChars)
+                assertThat(TextWidth.measure(line.text)).isAtMost(length.maxWidth)
             }
         }
     }
@@ -92,11 +93,11 @@ class CarLineLengthTest {
                     next = LyricLine(1, longLine),
                     lineCount = 2,
                 ),
-                maxChars = length.maxChars,
+                maxWidth = length.maxWidth,
             )
 
-            assertThat(display.primary.length).isAtMost(length.maxChars)
-            assertThat(display.secondary.length).isAtMost(length.maxChars)
+            assertThat(TextWidth.measure(display.primary)).isAtMost(length.maxWidth)
+            assertThat(TextWidth.measure(display.secondary)).isAtMost(length.maxWidth)
         }
     }
 
@@ -111,7 +112,7 @@ class CarLineLengthTest {
                 LyricLine(20_000, "a short one"),
                 LyricLine(30_000, longLine),
             ),
-            maxChars = CarLineLength.SHORT.maxChars,
+            maxWidth = CarLineLength.SHORT.maxWidth,
             trackDurationMs = 60_000,
         )
 
@@ -126,7 +127,75 @@ class CarLineLengthTest {
         val lines = listOf(LyricLine(0, "short"), LyricLine(5_000, "also short"))
 
         CarLineLength.entries.forEach { length ->
-            assertThat(LyricTimeline.prepare(lines, length.maxChars, 10_000)).isEqualTo(lines)
+            assertThat(LyricTimeline.prepare(lines, length.maxWidth, 10_000)).isEqualTo(lines)
         }
+    }
+}
+
+/**
+ * Calibration mode: the only way to find the right limit, since a head unit
+ * will not say how wide its text area is and the dashboard card is far
+ * narrower than the now-playing screen.
+ */
+class CalibrationTest {
+
+    @Test
+    fun `calibrating shows a bar instead of whatever is playing`() {
+        val display = CarDisplayFormatter.format(
+            spotify = SpotifyState(permissionGranted = true, spotifyRunning = false),
+            lyrics = LyricsResult.Idle,
+            frame = LyricSyncEngine.Frame(),
+            maxWidth = CarLineLength.MEDIUM.maxWidth,
+            calibrating = true,
+        )
+
+        // Works with nothing playing: it is a measuring tool, not a lyric.
+        assertThat(display.primary).startsWith("|")
+        assertThat(display.primary).endsWith("|")
+        assertThat(display.secondary).contains("Medium")
+    }
+
+    @Test
+    fun `the bar matches the limit being tested`() {
+        CarLineLength.entries.forEach { length ->
+            val display = CarDisplayFormatter.format(
+                spotify = SpotifyState(permissionGranted = true),
+                lyrics = LyricsResult.Idle,
+                frame = LyricSyncEngine.Frame(),
+                maxWidth = length.maxWidth,
+                calibrating = true,
+            )
+
+            assertThat(TextWidth.measure(display.primary)).isAtMost(length.maxWidth)
+            assertThat(display.secondary).contains(length.label)
+        }
+    }
+
+    @Test
+    fun `a longer limit draws a longer bar`() {
+        fun bar(length: CarLineLength) = CarDisplayFormatter.calibrationDisplay(length.maxWidth)
+
+        assertThat(bar(CarLineLength.FULL).primary.length)
+            .isGreaterThan(bar(CarLineLength.TIGHT).primary.length)
+    }
+
+    @Test
+    fun `calibration overrides even a missing permission, so it can always be used`() {
+        val display = CarDisplayFormatter.format(
+            spotify = SpotifyState(permissionGranted = false),
+            lyrics = LyricsResult.Idle,
+            frame = LyricSyncEngine.Frame(),
+            maxWidth = CarLineLength.SHORT.maxWidth,
+            calibrating = true,
+        )
+
+        assertThat(display.primary).doesNotContain("Notification access")
+    }
+
+    @Test
+    fun `the hint says what to do when it wraps`() {
+        val display = CarDisplayFormatter.calibrationDisplay(CarLineLength.LONG.maxWidth)
+
+        assertThat(display.secondary).contains("shorter")
     }
 }

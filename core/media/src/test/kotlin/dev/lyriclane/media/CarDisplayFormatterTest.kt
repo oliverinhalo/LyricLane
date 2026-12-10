@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import dev.lyriclane.lyrics.LyricLine
 import dev.lyriclane.lyrics.LyricSyncEngine
 import dev.lyriclane.lyrics.LyricsResult
+import dev.lyriclane.lyrics.TextWidth
 import dev.lyriclane.spotify.SpotifyPlayback
 import dev.lyriclane.spotify.SpotifyState
 import dev.lyriclane.spotify.SpotifyTrack
@@ -220,9 +221,9 @@ class CarDisplayFormatterTest {
     fun `long lines are truncated at a word boundary`() {
         val long = "a line of placeholder text long enough that it has to be cut short"
 
-        val truncated = CarDisplayFormatter.truncate(long, maxChars = 30)
+        val truncated = CarDisplayFormatter.truncate(long, maxWidth = 15.6)
 
-        assertThat(truncated.length).isAtMost(30)
+        assertThat(TextWidth.measure(truncated)).isAtMost(15.6)
         assertThat(truncated).endsWith("…")
         // Cut between words, not through one.
         assertThat(long).contains(truncated.removeSuffix("…").trim())
@@ -230,14 +231,14 @@ class CarDisplayFormatterTest {
 
     @Test
     fun `short lines are left alone`() {
-        assertThat(CarDisplayFormatter.truncate("short", maxChars = 30)).isEqualTo("short")
+        assertThat(CarDisplayFormatter.truncate("short", maxWidth = 15.6)).isEqualTo("short")
     }
 
     @Test
     fun `a single over-long word is cut rather than dropped`() {
-        val truncated = CarDisplayFormatter.truncate("supercalifragilisticexpialidocious", maxChars = 10)
+        val truncated = CarDisplayFormatter.truncate("supercalifragilisticexpialidocious", maxWidth = 5.2)
 
-        assertThat(truncated.length).isAtMost(10)
+        assertThat(TextWidth.measure(truncated)).isAtMost(5.2)
         assertThat(truncated).endsWith("…")
     }
 

@@ -72,6 +72,7 @@ class NowPlayingViewModel @Inject constructor(
     fun setShowArtwork(show: Boolean) = settingsStore.setShowArtwork(show)
     fun setLyricInTitle(enabled: Boolean) = settingsStore.setLyricInTitle(enabled)
     fun setCarLineLength(length: CarLineLength) = settingsStore.setCarLineLength(length)
+    fun setCalibrating(calibrating: Boolean) = settingsStore.setCalibrating(calibrating)
     fun setPackTwoLines(pack: Boolean) = settingsStore.setPackTwoLines(pack)
     fun setLyricTextScale(scale: Float) = settingsStore.setLyricTextScale(scale)
     fun setDefaultOffset(ms: Long) = settingsStore.setDefaultOffsetMs(ms)

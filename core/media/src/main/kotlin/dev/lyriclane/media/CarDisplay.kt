@@ -1,6 +1,7 @@
 package dev.lyriclane.media
 
 import dev.lyriclane.lyrics.LyricSyncEngine
+import dev.lyriclane.lyrics.TextWidth
 import dev.lyriclane.lyrics.LyricsResult
 import dev.lyriclane.spotify.SpotifyState
 
@@ -40,12 +41,21 @@ enum class CarTextSlots(val label: String) {
  * driver sees neither half. Rather than truncate, long lines are split into
  * timed pieces, each shown when its words are actually sung.
  */
-enum class CarLineLength(val maxChars: Int, val label: String) {
-    SHORT(26, "Short"),
-    MEDIUM(36, "Medium"),
-    LONG(46, "Long"),
-    FULL(56, "Full"),
+enum class CarLineLength(val maxWidth: Double, val label: String) {
+    TIGHT(10.0, "Tight"),
+    SHORT(13.5, "Short"),
+    MEDIUM(18.0, "Medium"),
+    LONG(23.0, "Long"),
+    FULL(28.0, "Full"),
     ;
+
+    /**
+     * Roughly how many characters of ordinary prose this is, for the settings
+     * screen. Only a guide: the limit is a width, so a line of narrow letters
+     * fits more and a line of capitals fewer.
+     */
+    val approximateCharacters: Int
+        get() = (maxWidth / TextWidth.AVERAGE_CHARACTER).toInt()
 
     fun next(): CarLineLength = entries[(ordinal + 1) % entries.size]
 
@@ -77,7 +87,7 @@ enum class SecondaryLine(val label: String) {
 object CarDisplayFormatter {
 
     /** Fallback when no length has been chosen. */
-    const val MAX_CHARS = 36
+    const val MAX_WIDTH = 18.0
 
     private const val REST = "♪"
 
@@ -88,8 +98,13 @@ object CarDisplayFormatter {
         secondaryLine: SecondaryLine = SecondaryLine.NEXT_LINE,
         lyricsEnabled: Boolean = true,
         packTwoLines: Boolean = false,
-        maxChars: Int = MAX_CHARS,
+        maxWidth: Double = MAX_WIDTH,
+        calibrating: Boolean = false,
     ): CarDisplay {
+        // Calibration comes before everything: it is a measuring tool, and it
+        // has to work with nothing playing.
+        if (calibrating) return calibrationDisplay(maxWidth)
+
         if (!spotify.permissionGranted) {
             return CarDisplay(
                 primary = "Notification access needed",
@@ -108,32 +123,32 @@ object CarDisplayFormatter {
             return CarDisplay(primary = "Advertisement", secondary = "Lyrics resume after the break")
         }
         if (!lyricsEnabled) {
-            return CarDisplay(truncate(track.title, maxChars), truncate(track.artist, maxChars))
+            return CarDisplay(truncate(track.title, maxWidth), truncate(track.artist, maxWidth))
         }
 
         return when (lyrics) {
             is LyricsResult.Idle ->
-                CarDisplay(truncate(track.title, maxChars), truncate(track.artist, maxChars))
+                CarDisplay(truncate(track.title, maxWidth), truncate(track.artist, maxWidth))
 
             is LyricsResult.Loading ->
-                CarDisplay(truncate(track.title, maxChars), "Finding lyrics…")
+                CarDisplay(truncate(track.title, maxWidth), "Finding lyrics…")
 
             is LyricsResult.NotFound -> CarDisplay(
-                truncate(track.title, maxChars),
-                "No lyrics found · ${truncate(track.artist, maxChars)}",
+                truncate(track.title, maxWidth),
+                "No lyrics found · ${truncate(track.artist, maxWidth)}",
             )
 
             is LyricsResult.Error ->
-                CarDisplay(truncate(track.title, maxChars), "Lyrics unavailable · offline?")
+                CarDisplay(truncate(track.title, maxWidth), "Lyrics unavailable · offline?")
 
             is LyricsResult.Instrumental ->
-                CarDisplay("$REST  Instrumental", truncate(songInfo, maxChars))
+                CarDisplay("$REST  Instrumental", truncate(songInfo, maxWidth))
 
             is LyricsResult.PlainOnly ->
-                CarDisplay("Lyrics not synced", truncate(songInfo, maxChars))
+                CarDisplay("Lyrics not synced", truncate(songInfo, maxWidth))
 
             is LyricsResult.Synced ->
-                syncedDisplay(frame, songInfo, secondaryLine, packTwoLines, maxChars)
+                syncedDisplay(frame, songInfo, secondaryLine, packTwoLines, maxWidth)
         }
     }
 
@@ -142,7 +157,7 @@ object CarDisplayFormatter {
         songInfo: String,
         secondaryLine: SecondaryLine,
         packTwoLines: Boolean,
-        maxChars: Int,
+        maxWidth: Double,
     ): CarDisplay {
         val sung = frame.current?.takeIf { !it.isGap }
         // Nothing is being sung right now — before the first line, or between
@@ -157,24 +172,24 @@ object CarDisplayFormatter {
         val followText = follow?.text?.takeIf { it.isNotBlank() }
 
         val primary = when {
-            leadText == null -> truncate(songInfo, maxChars)
+            leadText == null -> truncate(songInfo, maxWidth)
             packTwoLines && followText != null ->
-                "${truncate(leadText, maxChars)}\n${truncate(followText, maxChars)}"
+                "${truncate(leadText, maxWidth)}\n${truncate(followText, maxWidth)}"
 
-            else -> truncate(leadText, maxChars)
+            else -> truncate(leadText, maxWidth)
         }
 
         val secondary = when (secondaryLine) {
-            SecondaryLine.SONG_INFO -> truncate(songInfo, maxChars)
+            SecondaryLine.SONG_INFO -> truncate(songInfo, maxWidth)
             SecondaryLine.PREVIOUS_LINE ->
                 frame.previous?.text?.takeIf { it.isNotBlank() }
-                    ?.let { truncate(it, maxChars) }
-                    ?: truncate(songInfo, maxChars)
+                    ?.let { truncate(it, maxWidth) }
+                    ?: truncate(songInfo, maxWidth)
 
             SecondaryLine.NEXT_LINE -> when {
-                packTwoLines -> truncate(songInfo, maxChars)
-                followText != null -> truncate(followText, maxChars)
-                else -> truncate(songInfo, maxChars)
+                packTwoLines -> truncate(songInfo, maxWidth)
+                followText != null -> truncate(followText, maxWidth)
+                else -> truncate(songInfo, maxWidth)
             }
         }
         return CarDisplay(primary, secondary)
@@ -184,15 +199,27 @@ object CarDisplayFormatter {
         if (artist.isBlank()) title else "$title · $artist"
 
     /**
-     * Truncates at a word boundary where one is close to the limit, so the car
-     * shows "a long line of words cut short…" rather than cutting mid-word.
+     * Cuts text to a *width*, at a word boundary where one is close to the
+     * limit, so the car shows "a long line of words cut short…" rather than
+     * cutting mid-word.
      */
-    fun truncate(text: String, maxChars: Int = MAX_CHARS): String {
-        val trimmed = text.trim()
-        if (trimmed.length <= maxChars) return trimmed
-        val hardCut = trimmed.take(maxChars - 1)
-        val lastSpace = hardCut.lastIndexOf(' ')
-        val body = if (lastSpace >= maxChars / 2) hardCut.take(lastSpace) else hardCut
-        return body.trimEnd(' ', ',', ';', '-') + "…"
+    fun truncate(text: String, maxWidth: Double = MAX_WIDTH): String =
+        TextWidth.truncate(text, maxWidth)
+
+    /**
+     * What the car shows while calibrating: a bar exactly as wide as the chosen
+     * limit.
+     *
+     * There is no way to ask a head unit how wide its text area is, and the
+     * dashboard card is far narrower than the now-playing screen. So the limit
+     * is found by looking: show a bar of the chosen width, and if it wraps onto
+     * two lines, pick a shorter one.
+     */
+    fun calibrationDisplay(maxWidth: Double): CarDisplay {
+        val length = CarLineLength.entries.minByOrNull { kotlin.math.abs(it.maxWidth - maxWidth) }
+        return CarDisplay(
+            primary = TextWidth.ruler(maxWidth),
+            secondary = "${length?.label ?: "Custom"} · wraps? choose a shorter length",
+        )
     }
 }

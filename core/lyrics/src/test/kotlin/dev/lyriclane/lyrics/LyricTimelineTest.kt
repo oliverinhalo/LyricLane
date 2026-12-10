@@ -38,7 +38,7 @@ class LyricTimelineTest {
     fun `short lines pass through untouched`() {
         val lines = listOf(LyricLine(0, "short"), LyricLine(5_000, "also short"))
 
-        assertThat(LyricTimeline.prepare(lines, maxChars = 40, trackDurationMs = 10_000))
+        assertThat(LyricTimeline.prepare(lines, maxWidth = 21.0, trackDurationMs = 10_000))
             .isEqualTo(lines)
     }
 
@@ -47,7 +47,7 @@ class LyricTimelineTest {
         val long = "one two three four five six seven eight nine ten eleven twelve"
         val lines = listOf(LyricLine(0, long), LyricLine(10_000, "next"))
 
-        val prepared = LyricTimeline.prepare(lines, maxChars = 24, trackDurationMs = 20_000)
+        val prepared = LyricTimeline.prepare(lines, maxWidth = 12.5, trackDurationMs = 20_000)
 
         // The chunks share the ten seconds before the next line.
         val chunks = prepared.filter { it.text != "next" }
@@ -55,7 +55,9 @@ class LyricTimelineTest {
         assertThat(chunks.first().timeMs).isEqualTo(0)
         assertThat(chunks.map { it.timeMs }).isInOrder()
         assertThat(chunks.last().timeMs).isLessThan(10_000)
-        chunks.forEach { assertThat(it.text.length).isAtMost(24) }
+        // Measured by width, not characters: these are narrow words, so each
+        // chunk carries more of them than a character limit would have allowed.
+        chunks.forEach { assertThat(TextWidth.measure(it.text)).isAtMost(12.5) }
         assertThat(chunks.joinToString(" ") { it.text }).isEqualTo(long)
     }
 
@@ -65,7 +67,7 @@ class LyricTimelineTest {
         // Only 500 ms before the next line: splitting would be unreadable.
         val lines = listOf(LyricLine(0, long), LyricLine(500, "next"))
 
-        val prepared = LyricTimeline.prepare(lines, maxChars = 24, trackDurationMs = 20_000)
+        val prepared = LyricTimeline.prepare(lines, maxWidth = 12.5, trackDurationMs = 20_000)
 
         assertThat(prepared).isEqualTo(lines)
     }
@@ -75,7 +77,7 @@ class LyricTimelineTest {
         val long = "one two three four five six seven eight nine ten eleven twelve"
         val lines = listOf(LyricLine(0, long))
 
-        val prepared = LyricTimeline.prepare(lines, maxChars = 24, trackDurationMs = 30_000)
+        val prepared = LyricTimeline.prepare(lines, maxWidth = 12.5, trackDurationMs = 30_000)
 
         assertThat(prepared.size).isAtLeast(2)
     }
@@ -84,14 +86,14 @@ class LyricTimelineTest {
     fun `gaps are never split`() {
         val lines = listOf(LyricLine(0, ""), LyricLine(10_000, "next"))
 
-        val prepared = LyricTimeline.prepare(lines, maxChars = 4, trackDurationMs = 20_000)
+        val prepared = LyricTimeline.prepare(lines, maxWidth = 2.0, trackDurationMs = 20_000)
 
         assertThat(prepared).isEqualTo(lines)
     }
 
     @Test
     fun `splitAtWords never cuts mid-word`() {
-        val chunks = LyricTimeline.splitAtWords("alpha bravo charlie delta echo", 12)
+        val chunks = LyricTimeline.splitAtWords("alpha bravo charlie delta echo", maxWidth = 6.3)
 
         chunks.forEach { chunk ->
             assertThat(chunk).doesNotContain("  ")
@@ -101,8 +103,8 @@ class LyricTimelineTest {
     }
 
     @Test
-    fun `a single word longer than the limit is emitted whole`() {
-        val chunks = LyricTimeline.splitAtWords("supercalifragilisticexpialidocious", 10)
+    fun `a single word wider than the limit is emitted whole`() {
+        val chunks = LyricTimeline.splitAtWords("supercalifragilisticexpialidocious", maxWidth = 5.2)
 
         assertThat(chunks).containsExactly("supercalifragilisticexpialidocious")
     }

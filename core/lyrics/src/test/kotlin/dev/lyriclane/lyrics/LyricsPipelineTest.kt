@@ -201,7 +201,7 @@ class LyricsPipelineTest {
 
         val prepared = LyricTimeline.prepare(
             lines = lines,
-            maxChars = 56,
+            maxWidth = 29.0,
             trackDurationMs = f.identity.durationMs,
         )
 

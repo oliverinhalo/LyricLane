@@ -356,7 +356,12 @@ class LyricLaneService : MediaLibraryService() {
             settingItem(
                 SETTING_LINE_LENGTH,
                 "Line length: ${current.carLineLength.label}",
-                "${current.carLineLength.maxChars} characters before a line is split",
+                "about ${current.carLineLength.approximateCharacters} characters, by width",
+            ),
+            settingItem(
+                SETTING_CALIBRATE,
+                "Calibration: ${onOff(current.calibrating)}",
+                "Shows a bar the width of the limit \u2014 if it wraps, go shorter",
             ),
             settingItem(
                 SETTING_LYRICS,
@@ -396,6 +401,7 @@ class LyricLaneService : MediaLibraryService() {
         val current = settings.current
         when (mediaId) {
             SETTING_LINE_LENGTH -> settings.setCarLineLength(current.carLineLength.next())
+            SETTING_CALIBRATE -> settings.setCalibrating(!current.calibrating)
             SETTING_LYRICS -> settings.setLyricsEnabled(!current.lyricsEnabled)
             SETTING_SLOTS -> settings.setCarTextSlots(
                 if (current.carTextSlots == CarTextSlots.SUBTITLE_IS_BIG) {
@@ -473,6 +479,7 @@ class LyricLaneService : MediaLibraryService() {
 
         private const val SETTING_PREFIX = "lyriclane_set/"
         private const val SETTING_LINE_LENGTH = SETTING_PREFIX + "line_length"
+        private const val SETTING_CALIBRATE = SETTING_PREFIX + "calibrate"
         private const val SETTING_LYRICS = SETTING_PREFIX + "lyrics"
         private const val SETTING_SLOTS = SETTING_PREFIX + "slots"
         private const val SETTING_TITLE_COPY = SETTING_PREFIX + "title_copy"

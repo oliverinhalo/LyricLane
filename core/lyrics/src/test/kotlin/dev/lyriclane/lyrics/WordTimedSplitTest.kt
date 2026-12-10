@@ -33,7 +33,7 @@ class WordTimedSplitTest {
 
     @Test
     fun `pieces start on the word that begins them`() {
-        val pieces = LyricTimeline.splitOnWordTimes(unevenlySung, maxChars = 14)
+        val pieces = LyricTimeline.splitOnWordTimes(unevenlySung, maxWidth = 7.3)
 
         assertThat(pieces).isNotNull()
         assertThat(pieces!!.first().timeMs).isEqualTo(1_000)
@@ -45,12 +45,12 @@ class WordTimedSplitTest {
     fun `an even split would have been wrong by seconds`() {
         val evenly = LyricTimeline.prepare(
             lines = listOf(unevenlySung.copy(words = emptyList()), LyricLine(9_000, "next")),
-            maxChars = 14,
+            maxWidth = 7.3,
             trackDurationMs = 60_000,
         )
         val timed = LyricTimeline.prepare(
             lines = listOf(unevenlySung, LyricLine(9_000, "next")),
-            maxChars = 14,
+            maxWidth = 7.3,
             trackDurationMs = 60_000,
         )
 
@@ -64,21 +64,21 @@ class WordTimedSplitTest {
 
     @Test
     fun `no piece is longer than the screen allows`() {
-        val pieces = LyricTimeline.splitOnWordTimes(unevenlySung, maxChars = 14)!!
+        val pieces = LyricTimeline.splitOnWordTimes(unevenlySung, maxWidth = 7.3)!!
 
         pieces.forEach { assertThat(it.text.length).isAtMost(14) }
     }
 
     @Test
     fun `pieces reassemble into the original line`() {
-        val pieces = LyricTimeline.splitOnWordTimes(unevenlySung, maxChars = 14)!!
+        val pieces = LyricTimeline.splitOnWordTimes(unevenlySung, maxWidth = 7.3)!!
 
         assertThat(pieces.joinToString(" ") { it.text }).isEqualTo(unevenlySung.text)
     }
 
     @Test
     fun `each piece ends where the next begins`() {
-        val pieces = LyricTimeline.splitOnWordTimes(unevenlySung, maxChars = 14)!!
+        val pieces = LyricTimeline.splitOnWordTimes(unevenlySung, maxWidth = 7.3)!!
 
         pieces.zipWithNext().forEach { (a, b) -> assertThat(a.endMs).isEqualTo(b.timeMs) }
         // The last piece inherits the line's own end, so gap detection survives.
@@ -89,14 +89,14 @@ class WordTimedSplitTest {
     fun `a line without word timings falls back to an even share`() {
         val plain = unevenlySung.copy(words = emptyList())
 
-        assertThat(LyricTimeline.splitOnWordTimes(plain, maxChars = 14)).isNull()
+        assertThat(LyricTimeline.splitOnWordTimes(plain, maxWidth = 7.3)).isNull()
     }
 
     @Test
     fun `a line that fits is not split`() {
         val short = LyricLine(0, "short", endMs = 1_000, words = words(0L to "short"))
 
-        assertThat(LyricTimeline.splitOnWordTimes(short, maxChars = 40)).isNull()
+        assertThat(LyricTimeline.splitOnWordTimes(short, maxWidth = 21.0)).isNull()
     }
 
     @Test
@@ -112,7 +112,7 @@ class WordTimedSplitTest {
             ),
         )
 
-        assertThat(LyricTimeline.splitOnWordTimes(broken, maxChars = 14)).isNull()
+        assertThat(LyricTimeline.splitOnWordTimes(broken, maxWidth = 7.3)).isNull()
     }
 
     @Test
@@ -122,7 +122,7 @@ class WordTimedSplitTest {
             LyricLine(3_000, "also fine"),
         )
 
-        val prepared = LyricTimeline.prepare(lines, maxChars = 40, trackDurationMs = 10_000)
+        val prepared = LyricTimeline.prepare(lines, maxWidth = 21.0, trackDurationMs = 10_000)
 
         assertThat(prepared).isEqualTo(lines)
     }
